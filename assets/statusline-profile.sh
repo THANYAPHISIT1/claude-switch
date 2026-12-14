@@ -1,7 +1,12 @@
 #!/bin/sh
 # Usage: sh statusline-profile.sh <profile>
-# profile: work | personal
+# profile: any claude-switch profile name
 PROFILE="$1"
+# Sessions started in $HOME read ~/.claude/settings.json as project settings, so $1 says
+# "default" there. The config folder Claude runs with is the real profile.
+case "$CLAUDE_CONFIG_DIR" in
+  "$HOME"/.claude-*) PROFILE="${CLAUDE_CONFIG_DIR#"$HOME"/.claude-}"; PROFILE="${PROFILE%/}" ;;
+esac
 
 input=$(cat)
 
@@ -34,7 +39,7 @@ reset="${esc}[0m"
 case "$PROFILE" in
   work)     profile_badge="${blue}[work]${reset} " ;;
   personal) profile_badge="${magenta}[personal]${reset} " ;;
-  *)        profile_badge="" ;;
+  *)        profile_badge="${yellow}[$PROFILE]${reset} " ;;
 esac
 
 if [ -n "$git_branch" ]; then
@@ -48,7 +53,17 @@ else
 fi
 
 context_part=""
-session_info=$(claude-switch usage "$PROFILE" 2>/dev/null)
+# Claude Code sends the running account's usage; claude-switch (claude.ai cookies, which
+# expire) is only the fallback.
+session_info=""
+pct=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty | round')
+resets_at=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty | floor')
+if [ -n "$pct" ] && [ -n "$resets_at" ]; then
+  reset_label=$(LC_ALL=C date -r "$resets_at" '+%I:%M%p' | tr 'APM' 'apm' | sed 's/^0//; s/:00//')
+  session_info="session: ${pct}% resets ${reset_label}"
+else
+  session_info=$(claude-switch usage "$PROFILE" 2>/dev/null)
+fi
 if [ -n "$session_info" ]; then
   session_info=$(printf '%s' "$session_info" | sed "s/session:/${yellow}session:${cyan}/; s/resets/${yellow}resets${cyan}/")
   context_part=" ${cyan}${session_info}${reset}"

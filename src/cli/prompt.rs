@@ -414,11 +414,16 @@ fn setup_statusline(profile_name: &str) -> Result<(), String> {
         .map_err(|e| format!("Failed to write settings.json: {}", e))?;
 
     let should_write = if script_path.exists() {
-        Confirm::with_theme(&ColorfulTheme::default())
+        let selection = Select::with_theme(&ColorfulTheme::default())
             .with_prompt("Update existing statusline script?")
-            .default(false)
-            .interact()
-            .map_err(|e| e.to_string())?
+            .items(&[
+                "No, keep the current script",
+                "Yes, overwrite it with the built-in script",
+            ])
+            .default(0)
+            .interact_opt()
+            .map_err(|e| e.to_string())?;
+        selection == Some(1)
     } else {
         true
     };
